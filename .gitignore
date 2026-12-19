@@ -1,0 +1,12 @@
+﻿# Compiled binaries and object files
+*.exe
+*.o
+*.out
+
+# Archives
+*.zip
+
+# Editor / OS temp files
+.vscode/
+*.tmp
+Thumbs.db

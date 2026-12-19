@@ -1,98 +1,53 @@
 # Replacing Database B-trees Using Recursive Model Indexes (RMI)
 
-**Course:** Data Structures — Group Project (Solo)  
-**Author:** Kammou Mohamed  
-**Student ID:** 259J52  
-**Deliverable:** 1.3.4 (b) — Source Code, Build Configuration & Documentation
+![C11](https://img.shields.io/badge/Language-C11-blue.svg)
+![Zero Dependencies](https://img.shields.io/badge/Dependencies-None%20(Stdlib%20%2B%20Win32)-success.svg)
+![Platform](https://img.shields.io/badge/Platform-Windows%20(MinGW%20GCC)-lightgrey.svg)
+
+A standalone, zero-dependency **C11** benchmarking engine (`rmi_bench.exe`) that implements and compares a two-stage **Recursive Model Index (RMI)** directly against a cache-aligned **B+ Tree** baseline (fanout `32`).
+
+Inspired by Kraska et al. (*SIGMOD '18*), this project demonstrates how learned index structures replace pointer-chasing across tree levels with lightweight arithmetic inference—reducing memory footprint by **99.8%** and accelerating point lookups by **3.55x** while preserving **100% exact retrieval accuracy**.
 
 ---
 
-## 1. Overview
+## 📊 Key Benchmark Results
 
-This project is a standalone, zero-dependency **C11** benchmarking engine (`rmi_bench.exe`) that compares a classical, cache-aligned **B+ Tree (Fanout 32)** against a **2-Stage Recursive Model Index (RMI)** on sorted 64-bit integer datasets.
+Measured on **1,000,000 sorted 64-bit keys** (`Linear + Uniform Noise`), **1,024 Stage-2 OLS experts**, and **500,000 uniform point queries**:
 
-- **Stage 1 (Router):** 16-unit ReLU Multi-Layer Perceptron (MLP) trained via SGD to approximate the key Cumulative Distribution Function (CDF).
-- **Stage 2 (Experts):** Configurable closed-form Ordinary Least Squares (OLS) linear regression experts (`256`, `1,024`, or `4,096`).
-- **Exactness Guarantee:** Every lookup searches within recorded worst-case error bounds `[err_left, err_right]` and automatically delegates irregular partitions (error > 256 keys) to a local **Hybrid B+ Tree Fallback**, guaranteeing **100% deterministic accuracy**.
+| Metric | B+ Tree (Fanout 32) | Learned RMI (2-Stage) | Comparison |
+| :--- | :---: | :---: | :--- |
+| **Build / Train Time** | `12.16 ms` | `68.81 ms` | B+ Tree builds `5.66x` faster |
+| **Index Memory Footprint** | `16,868.85 KB` (`16.47 MB`) | `32.45 KB` | **`-99.8%` (`519.8x` smaller)** |
+| **Average Lookup Latency** | `260.29 ns/op` | `73.31 ns/op` | **`3.55x` faster** |
+| **Lookup Throughput** | `3.84 Mops/s` | `13.64 Mops/s` | **`3.55x` higher throughput** |
+| **Exact Match Verified** | `500,000 / 500,000` | `500,000 / 500,000` | **`100%` exact accuracy** |
+
+* **Cache Residency:** The `32.45 KB` RMI fits completely inside a single CPU core's L1/L2 cache, avoiding DRAM stalls caused by pointer-chasing through `32,227` B+ Tree nodes (`4` levels).
+* **Amortization Break-Even:** At `186.98 ns` saved per lookup, the one-time training overhead (`56.65 ms`) is recouped after **~302,974 queries**.
 
 ---
 
-## 2. Project Structure
+## ✨ Features
+
+* **Pure C11 Implementation:** Built from scratch with zero external machine learning libraries.
+* **2-Stage Hybrid RMI Architecture:**
+  * **Stage 1:** 16-unit ReLU Multi-Layer Perceptron (MLP) trained via SGD.
+  * **Stage 2:** Closed-form Ordinary Least Squares (OLS) linear experts (`256`, `1,024`, or `4,096`).
+  * **Exactness Guarantee:** Worst-case `[err_left, err_right]` error bounds per expert with error-bounded binary search.
+  * **Hybrid Fallback:** Automatically delegates partitions exceeding `256` keys of error to a local B+ Tree (e.g., on irregular `Clustered` datasets).
+* **Deterministic Dataset Generator:** Built-in `xorshift64` PRNG supporting `Linear + Noise`, `Log-Normal`, and `Clustered` distributions (`100K`, `1M`, or `5M` keys) with `Uniform` and `Zipfian` query workloads.
+* **Interactive Console UI:** UTF-8/ANSI Windows terminal interface with live training progress bars, ASCII comparison charts, side-by-side architecture diagram, and single-key lookup tracing.
+
+---
+
+## 🗂️ Project Structure
 
 ```text
-.
-├── main.c         # Entry point, interactive menu, timing loop & 500K-query verification
-├── dataset.h/.c   # Deterministic 64-bit dataset & query workload generator
-├── btree.h/.c     # Cache-aligned B+ Tree baseline (Fanout 32, bulk loading)
-├── rmi.h/.c       # 2-Stage RMI (MLP router, OLS experts, error bounds, fallback)
-├── ui.h/.c        # Windows UTF-8 / ANSI terminal UI, charts & architecture diagram
-├── Makefile       # Automated GCC build, run & clean configuration
-├── rmi_bench.exe  # Pre-compiled standalone Windows executable (if included)
-└── README.md      # Build, run & usage instructions
-```
-
----
-
-## 3. Prerequisites
-
-- **OS:** Windows (uses Win32 `QueryPerformanceCounter` for nanosecond timing and Console APIs for UTF-8/ANSI rendering)
-- **Compiler:** MinGW-w64 GCC supporting **ISO C11**
-- **Optional:** `make` (for using the included `Makefile`)
-
----
-
-## 4. Build & Run Instructions
-
-### Option A: Using `Makefile`
-```bash
-make
-make run
-```
-To remove compiled artifacts:
-```bash
-make clean
-```
-
-### Option B: Direct GCC Compilation
-```bash
-gcc -std=c11 -O3 -Wall -march=native main.c dataset.c btree.c rmi.c ui.c -o rmi_bench.exe -lm
-./rmi_bench.exe
-```
-
-*(On Windows, you can also run `rmi_bench.exe` directly from PowerShell or by double-clicking it.)*
-
----
-
-## 5. Sample Data & Reproducibility
-
-No external CSV or binary data files are required. All datasets and query workloads are generated **deterministically at runtime** inside `dataset.c` using a fixed `xorshift64` PRNG seed (and Box-Muller transform for noise), ensuring strict monotonicity (`arr[i] > arr[i-1]`) and reproducible experiments.
-
-Supported dataset configurations:
-- **Dataset Sizes (`N`):** `100,000` / `1,000,000` / `5,000,000` sorted `uint64_t` keys
-- **Key Distributions:** Linear + Uniform Noise, Log-Normal (Skewed), Clustered
-- **Query Workloads (`500,000` queries):** Uniform Random, Zipfian Hotspot
-
----
-
-## 6. Interactive Menu Options
-
-| Option | Action | Description |
-| :--- | :--- | :--- |
-| `[1]` | Run Full Head-to-Head Benchmark | Builds both indexes, executes 500,000 lookups, verifies 100% accuracy, and prints scorecard + ASCII charts. |
-| `[2]` | Change Dataset Size | Cycles `N` among `100K`, `1M`, and `5M` keys. |
-| `[3]` | Change Key Distribution | Switches between `Linear + Noise`, `Log-Normal`, and `Clustered`. |
-| `[4]` | Change RMI Expert Count | Cycles Stage-2 OLS expert count `M` among `256`, `1,024`, and `4,096`. |
-| `[5]` | Toggle Query Workload | Toggles between `Uniform Random` and `Zipfian` hotspot queries. |
-| `[6]` | Inspect Single-Key Lookup Trace | Compares B+ Tree pointer hops vs. RMI routing, OLS formula / Hybrid Fallback, and error window zoom. |
-| `[7]` | View Architecture Diagram | Displays a side-by-side diagram of B+ Tree vs. 2-Stage Learned RMI. |
-| `[0]` | Exit | Frees all allocated memory and terminates cleanly. |
-
----
-
-## 7. Verified Benchmark Snapshot (Default Settings)
-
-- **Configuration:** `N = 1,000,000` keys (`Linear + Uniform Noise`), `M = 1,024` experts, `500,000` Uniform queries
-- **Memory Footprint:** `16,868.85 KB` (B+ Tree) vs. **`32.45 KB` (RMI)** — **`-99.8%` reduction**
-- **Average Lookup Latency:** `260.29 ns/op` (B+ Tree) vs. **`73.31 ns/op` (RMI)** — **`3.55x` speedup**
-- **Throughput:** `3.84 Mops/s` (B+ Tree) vs. **`13.64 Mops/s` (RMI)**
-- **Exact Match Verification:** **`500,000 / 500,000` (`100%`)**
+rmi-vs-btree-c11/
+├── main.c          # Menu loop, high-resolution QueryPerformanceCounter timer & verification
+├── dataset.c / .h  # Deterministic 64-bit sorted datasets & query workload generator
+├── btree.c / .h    # Bulk-loaded B+ Tree baseline (Fanout 32)
+├── rmi.c / .h      # 2-Stage RMI (16-unit ReLU MLP, OLS experts, error bounds, fallback)
+├── ui.c / .h       # Windows UTF-8/ANSI terminal UI, charts, architecture diagram & trace
+├── Makefile        # One-command compilation, execution & cleanup
+└── README.md       # Project documentation
